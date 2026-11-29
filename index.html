@@ -1,10 +1,15 @@
-<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>尿もれセルフチェック</title>
-<meta name="claude:viewport-fit-sides" content="cover">
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
+<title>尿もれセルフチェック</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Zen+Maru+Gothic:wght@500;700&display=swap">
 <style>
-/* Layout: 保健室の問診票。一問ずつ答える1カラム。結果はスクリーンショットで残せるカードにまとめる */
+/* Layout: 保健室の問診票。場面を一覧で答える1カラム。結果はスクリーンショットで残せるカードにまとめる */
 :root {
   --bg: #EAF1EE;
   --surface: #FFFFFF;
@@ -207,8 +212,33 @@ legend { padding: 0; font-family: var(--font-display); font-weight: 700; font-si
   .opts.scale { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
+
+/* 場面ごとの回答行 */
+fieldset.row { gap: 8px; border-top: 1px solid var(--line); padding-top: 14px; }
+fieldset.row legend { font-size: 16.5px; margin-bottom: 8px; float: left; width: 100%; }
+fieldset.row legend + * { clear: both; }
+.row .opts { gap: 6px; }
+.row .opts.seg .opt span { min-height: 46px; }
+.opts.seg.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rest-k { font-size: 12.5px; color: var(--ink-soft); }
+.tog { position: relative; display: inline-block; }
+.tog input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.tog span { display: inline-flex; align-items: center; min-height: 36px; padding: 2px 14px; border: 1.5px dashed var(--line); border-radius: 99px; font-size: 13.5px; }
+.tog input:checked + span { background: var(--lv2-soft); border: 1.5px solid var(--lv2); font-weight: 700; }
+.tog input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+.tend h2.v { margin: 0; }
+.pts { font-size: 14px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.pts b { font-family: var(--font-display); font-size: 28px; color: var(--ink); }
+.ansl { list-style: none; margin: 0; padding: 0; }
+.ansl li { display: flex; justify-content: space-between; gap: 12px; border-top: 1px solid var(--line); padding: 5px 0; font-size: 14.5px; line-height: 1.5; }
+.ansl span { min-width: 0; }
+.ansl b { text-align: right; flex: 0 0 auto; max-width: 52%; }
+.small-metrics .full { grid-column: 1 / -1; }
 </style>
 
+</head>
+<body>
 <div class="wrap">
   <header class="brand"><b>imaaru</b><span>人生後半の働く女性の保健室</span></header>
   <nav id="steps" aria-label="進み具合" hidden></nav>
@@ -223,10 +253,13 @@ legend { padding: 0; font-family: var(--font-display); font-weight: 700; font-si
 
   // 案内先のリンク。入れると結果画面にボタンが出ます(空なら表示しません)
   var LINKS = { note: '', instagram: '', consult: '' };
+  var VER = '試作版 v0.2';
 
-  var FREQ = ['ない', 'たまに', 'よくある', 'ほぼ毎回'];
-  var FREQ_DAY = ['ない', 'たまに', 'よくある', 'ほぼ毎日'];
+  var FREQ = ['ない', '時々', 'よく', '不明'];
+  var CARE = ['ない', '時々', 'ほぼいつも'];
   var NIGHT = ['0回', '1回', '2回', '3回以上'];
+  var AMOUNT = ['漏れない', '下着が少し湿る', 'パッドが湿る', 'パッドを替えたい、服まで濡れる'];
+  var REST = { a: '避けた', n: '機会なし' };
 
   var FLAGS = [
     { id: 'f1', lv: 'see', t: '尿に血が混じって見えた。または、熱がある、排尿のときに強く痛む' },
@@ -236,108 +269,59 @@ legend { padding: 0; font-family: var(--font-display); font-weight: 700; font-si
     { id: 'f5', lv: 'see', t: '膣の入り口から何かが出てくる、触れる。または、強く下がった感じがある' },
     { id: 'f6', lv: 'see', t: '骨盤まわりの強い痛み、または性交のときの痛みがある' },
     { id: 'f7', lv: 'see', t: 'のどが強く渇く、尿の量が極端に多い、体重が減ってきた、のいずれかがあり、トイレも近い' },
+    { id: 'f9', lv: 'see', t: '症状が急に始まった、または急に悪くなった' },
+    { id: 'f10', lv: 'see', t: '便が漏れることがある' },
     { id: 'f8', lv: 'ask', t: '妊娠中、または産後まもない。直近で骨盤内の手術を受けた。泌尿器科・婦人科で治療中' }
   ];
 
-  var QS = [
-    { id: 'M1', set: 'M', kind: 'seg', opts: FREQ, legend: true, t: 'この2週間で、咳・くしゃみ・笑う・運動のときに、尿が漏れましたか?' },
-    { id: 'M2', set: 'M', kind: 'seg', opts: FREQ_DAY, legend: true, t: 'この2週間で、急に強い尿意が来て、我慢しにくい・トイレに間に合わない、ということはありましたか?' },
-    { id: 'M3', set: 'M', kind: 'seg', opts: NIGHT, t: '夜、トイレのために起きる回数は、1晩あたりどのくらいですか?(この2週間の平均)' },
-    { id: 'M4', set: 'M', kind: 'scale', t: '尿もれやトイレのことで、いま、どのくらい困っていますか?', lo: '0 まったく困らない', hi: '10 とても困る' },
+  function items(list) { return list.map(function (x) { return { id: x[0], t: x[1] }; }); }
+  var P = items([['p1', '咳・くしゃみ'], ['p2', '大笑い・大きな声'], ['p3', '立ち上がる・起き上がる'], ['p4', '子ども・重い荷物を持ち上げる'], ['p5', '階段を下りる'], ['p6', '小走り・急ぎ足'], ['p7', '跳ぶ(縄跳びなど)'], ['p8', 'ほかの運動・趣味']]);
+  var U = items([['u1', 'トイレに行く途中・下着を下ろす間'], ['u2', '帰宅して玄関に着いたとき'], ['u3', '水仕事・水の音を聞いたとき'], ['u4', '冷えたとき・寒い場所']]);
+  var O = items([['g', '急に強い尿意がきて、がまんがつらい(漏れなくても)'], ['o1', 'トイレのあと、下着をはいてから少し漏れる'], ['o2', '寝ている間に漏れる'], ['o3', '気づかないうちに下着がぬれている'], ['o4', '上にないほかの場面で漏れる']]);
+  var C = items([['c1', '尿意がなくても「念のため」トイレに行く'], ['c2', '外出先で、まずトイレの場所を確かめる'], ['c3', '漏れが心配で、飲み物を控える'], ['c4', '念のためパッドなどを当てる・持ち歩く'], ['c5', '目立たない服を選ぶ・着替えを持つ'], ['c6', '漏れが心配で、動きや外出を控える']]);
 
-    { id: 'S1', set: 'S', kind: 'seg', opts: FREQ, legend: true, short: 'くしゃみ・咳', t: 'この2週間で、くしゃみや咳をしたときに、尿が漏れましたか?' },
-    { id: 'S2', set: 'S', kind: 'seg', opts: FREQ, legend: true, short: '笑ったとき', t: '笑ったときに、尿が漏れましたか?' },
-    { id: 'S3', set: 'S', kind: 'seg', opts: FREQ, legend: true, short: '持ち上げる・立ち上がる・かがむ', t: '重い物を持つ、立ち上がる、かがむときに、尿が漏れましたか?' },
-    { id: 'S4', set: 'S', kind: 'seg', opts: FREQ, legend: true, short: '階段・早歩き・坂道', t: '階段、早歩き、坂道のときに、尿が漏れましたか?' },
-    { id: 'S5', set: 'S', kind: 'seg', opts: FREQ, legend: true, short: '走る・跳ぶ・運動', t: '走る、跳ぶ、運動をするときに、尿が漏れましたか?' },
-    { id: 'S6', set: 'S', kind: 'seg', opts: FREQ, legend: true, short: '長い立ち仕事・家事のあと', t: '長い立ち仕事や家事のあとに、尿が漏れましたか?' },
-    { id: 'S7', set: 'S', kind: 'stack', opts: ['漏れない', '下着が少し湿る', 'パッドが湿る', 'パッドを替えたい、服まで濡れる'], t: '漏れたときの量は、ふつうどのくらいですか?' },
-    { id: 'S8', set: 'S', kind: 'stack', opts: ['使わない', '念のため、たまに使う', '漏れそうな日は使う', '毎日使う'], t: 'パッドやライナーは使っていますか?' },
-    { id: 'S9', set: 'S', kind: 'seg', opts: FREQ, legend: true, t: '漏れが心配で、運動・外出・人と会う予定を控えることはありますか?' },
-
-    { id: 'U1', set: 'U', kind: 'seg', opts: FREQ_DAY, legend: true, short: '強い尿意', t: 'この2週間で、急に「もう我慢できない」と感じるほど強い尿意がありましたか?' },
-    { id: 'U2', set: 'U', kind: 'seg', opts: FREQ_DAY, legend: true, short: '間に合わず漏れる', t: 'トイレに間に合わず、漏れてしまったことはありましたか?' },
-    { id: 'U3', set: 'U', kind: 'seg', opts: FREQ_DAY, legend: true, short: '念のためのトイレ', t: '「念のため」「行けるうちに」と、トイレに行くことはありましたか?' },
-    { id: 'U5', set: 'U', kind: 'seg', opts: FREQ_DAY, legend: true, short: 'トイレの場所が気になる', t: 'トイレの場所を気にして、行動が変わることはありましたか?(席の選び方、外出先の確認など)' },
-    { id: 'U6', set: 'U', kind: 'seg', opts: FREQ_DAY, legend: true, short: '水分を控える', t: 'トイレを避けるために、水分を控えることはありましたか?' }
+  var RECALL = '最近していないことは、していた頃を思い出して選んでください。この2週間くらいしていない場面は、下の「避けた」(漏れが心配で)か「機会なし」も選びます。';
+  var PAGES = [
+    { title: '力が入る場面で、漏れることは?', help: RECALL, list: P, opts: FREQ, rest: true },
+    { title: '急な尿意で、漏れることは?', help: RECALL, list: U, opts: FREQ, rest: true },
+    { title: '尿意と、そのほかの様子', help: '経験がない、分からないときは「不明」を選んでください。', list: O, opts: FREQ },
+    { title: '「念のため」にしていることは?', help: 'ふだんの様子で選んでください。', list: C, opts: CARE },
+    { title: '最後に3つ教えてください', help: '', last: true }
   ];
-
-  var S_IDS = ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8', 'S9'];
-  // 夜間の回数(M3)は、切迫・頻尿チェックの1項目として数えます
-  var U_IDS = ['U1', 'U2', 'U3', 'M3', 'U5', 'U6'];
-  var SEC = { M: 'ミニチェック', S: '腹圧性チェック', U: '切迫・頻尿チェック' };
-
-  var S_SEGS = [{ k: 'l1', w: 7.5, label: '軽め' }, { k: 'l2', w: 9, label: '中くらい' }, { k: 'l3', w: 10.5, label: '強め' }];
-  var U_SEGS = [{ k: 'l1', w: 3.5, label: '軽め' }, { k: 'l2', w: 6, label: '中くらい' }, { k: 'l3', w: 8.5, label: '強め' }];
-
-  var BAND_S = {
-    l0: { k: 'l0', label: 'なし', body: 'この2週間は、力が入る場面での尿もれはありませんでした。息を止めずに動く、便秘を避けるなど、いまの状態を保つ習慣を続けましょう。' },
-    l1: { k: 'l1', label: '軽め', body: 'ときどき、力が入る場面で漏れているようです。セルフケアから始めやすい段階です。' },
-    l2: { k: 'l2', label: '中くらい', body: '漏れや、そのための備えが、生活のなかで目立ってきているようです。収縮のやり方が合っているかを確認すると、練習を続けやすくなります。' },
-    l3: { k: 'l3', label: '強め', body: '漏れや、予定を控える気持ちが、日々の生活に大きく関わっているようです。先に泌尿器科や女性外来で相談することをおすすめします。' }
-  };
-  var BAND_U = {
-    l0: { k: 'l0', label: 'ほとんどなし', body: '急な尿意や、間に合わない場面は、この2週間はほとんどありませんでした。' },
-    l1: { k: 'l1', label: '軽め', body: 'ときどき、急な尿意やトイレの心配があるようです。トイレのタイミングや水分のとり方を、日誌で見直してみましょう。' },
-    l2: { k: 'l2', label: '中くらい', body: '急な尿意や、トイレを気にした行動が、生活のなかに出てきているようです。排尿日誌をつけて、回数や量のパターンを見てみましょう。' },
-    l3: { k: 'l3', label: '強め', body: '急な尿意やトイレの回数が、日々の生活に大きく関わっているようです。先に泌尿器科などで相談することをおすすめします。' }
-  };
-
-  function bandS(n) { return n === 0 ? BAND_S.l0 : n <= 7 ? BAND_S.l1 : n <= 16 ? BAND_S.l2 : BAND_S.l3; }
-  function bandU(n) { return n === 0 ? BAND_U.l0 : n <= 3 ? BAND_U.l1 : n <= 9 ? BAND_U.l2 : BAND_U.l3; }
-  function lv(b) { return b ? +b.k.slice(1) : 0; }
 
   var $app = document.getElementById('app');
   var $steps = document.getElementById('steps');
-  var reduce = false;
-  try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) {}
-
   var state = fresh();
-  function fresh() { return { screen: 'intro', flags: {}, ans: {}, list: [], pos: 0, sets: [], forceAll: false }; }
+  function fresh() { return { v: 2, screen: 'intro', flags: {}, ans: {}, rest: {}, page: 0 }; }
 
-  function miniList() { return QS.filter(function (q) { return q.set === 'M'; }); }
-  function detailSets() {
-    if (state.forceAll) return ['S', 'U'];
-    var out = [];
-    if ((+state.ans.M1 || 0) >= 1) out.push('S');
-    if ((+state.ans.M2 || 0) >= 2) out.push('U');
-    return out;
-  }
-  function buildList(withDetail) {
-    var l = miniList();
-    if (withDetail) detailSets().forEach(function (s) { l = l.concat(QS.filter(function (q) { return q.set === s; })); });
-    state.list = l;
-  }
-  function sum(ids) { return ids.reduce(function (a, id) { return a + (+state.ans[id] || 0); }, 0); }
   function chosen(lvl) { return FLAGS.filter(function (f) { return state.flags[f.id] && f.lv === lvl; }); }
-
+  function has(id) { return state.ans[id] !== undefined; }
+  function val(id) { return has(id) ? +state.ans[id] : 0; }
+  function leak(id) { return val(id) === 1 || val(id) === 2; }
+  function score(list) { return list.reduce(function (a, q) { var v = val(q.id); return a + (v === 3 ? 0 : v); }, 0); }
   function fmtDate(d) { return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日'; }
   function plusDays(n) { var d = new Date(); d.setDate(d.getDate() + n); return d; }
 
   /* ---------- screens ---------- */
   function introHTML() {
-    return '' +
-      '<section class="card">' +
+    return '<section class="card">' +
       '<h1 tabindex="-1">尿もれ・トイレのセルフチェック</h1>' +
-      '<p class="lead">咳やくしゃみで漏れる。急にトイレに行きたくなる。人には話しにくいことを、点数にして見えるようにします。</p>' +
-      '<ul class="facts"><li><b>約3分</b>で終わります</li><li><b>無料</b>です</li><li><b>送信しません</b>回答は保存もされません</li></ul>' +
-      '<ol class="flow"><li>受診が先の項目の確認</li><li>ミニチェック(4問)</li><li>くわしいチェック(5〜14問)</li><li>結果と、次の一歩</li></ol>' +
-      '<p class="soft">理学療法士が作った試作版(v0.1)です。診断ではなく、いまの状態を知り、次の一歩を選ぶための目安として使ってください。</p>' +
-      '<div class="btns"><button class="btn wide" data-act="start" id="btn-start">チェックをはじめる</button></div>' +
-      '</section>';
+      '<p class="lead">咳やくしゃみで漏れる。急にトイレに行きたくなる。念のためにトイレに行く。人には話しにくいことを、見えるようにします。</p>' +
+      '<ul class="facts"><li><b>約3分</b>が目安です</li><li><b>無料</b>です</li><li><b>送信しません</b>回答は保存もされません</li></ul>' +
+      '<ol class="flow"><li>受診が先の項目の確認</li><li>漏れる場面</li><li>ふだんの様子</li><li>結果と、次の一歩</li></ol>' +
+      '<p class="note info"><span>しばらくしていない動作は、<strong>していた頃を思い出して</strong>答えてください。</span></p>' +
+      '<p class="soft">理学療法士が作った' + VER + 'です。診断ではなく、いまの状態を知り、次の一歩を選ぶための目安として使ってください。</p>' +
+      '<div class="btns"><button class="btn wide" data-act="start" id="btn-start">チェックをはじめる</button></div></section>';
   }
 
   function flagsHTML() {
     var rows = FLAGS.map(function (f) {
       return '<label class="flag" for="' + f.id + '"><input type="checkbox" id="' + f.id + '" data-flag="' + f.id + '"' + (state.flags[f.id] ? ' checked' : '') + '><span>' + f.t + '</span></label>';
     }).join('');
-    return '' +
-      '<section class="card">' +
-      '<h2 tabindex="-1">まず、当てはまるものを選んでください</h2>' +
+    return '<section class="card"><h2 tabindex="-1">まず、当てはまるものを選んでください</h2>' +
       '<p class="soft">どれかに当てはまる場合は、先に医療機関への相談をおすすめします。なければ、何も選ばずに次へ進んでください。</p>' +
       '<div class="flags">' + rows + '</div>' +
-      '<div class="nav"><button class="btn ghost" data-act="toIntro" id="btn-back-intro">戻る</button><button class="btn" data-act="flagsNext" id="btn-flags-next">次へ</button></div>' +
-      '</section>';
+      '<div class="nav"><button class="btn ghost" data-act="toIntro" id="btn-back-intro">戻る</button><button class="btn" data-act="flagsNext" id="btn-flags-next">次へ</button></div></section>';
   }
 
   function referHTML() {
@@ -348,162 +332,163 @@ legend { padding: 0; font-family: var(--font-display); font-weight: 700; font-si
       ? '急な尿もれに、足のしびれや力の入りにくさ、股のあたりの感覚の鈍さがともなうときは、早めの受診が必要なことがあります。今日中の相談を考えてください。迷うときは、お近くの医療機関や自治体の相談窓口に連絡してください。'
       : '泌尿器科、女性外来、婦人科などで相談してください。受診して、運動をしてよいか確認してから、練習を始めると安心です。';
     var askNote = ask.length ? '<div class="note ask"><b>主治医への確認も忘れずに</b><p>妊娠中、産後まもない、手術の直後、治療中の方は、運動を始める前に主治医に確認してください。</p></div>' : '';
-    var cont = urgent.length ? '' : '<button class="btn ghost" data-act="skipRefer" id="btn-skip-refer">それでも点数のチェックに進む</button>';
-    return '' +
-      '<section class="card">' +
-      '<h2 tabindex="-1">' + head + '</h2>' +
+    var cont = urgent.length ? '' : '<button class="btn ghost" data-act="skipRefer" id="btn-skip-refer">それでもチェックに進む</button>';
+    return '<section class="card"><h2 tabindex="-1">' + head + '</h2>' +
       '<div class="note see"><b>選ばれた項目</b><ul class="listed">' + picked + '</ul></div>' +
       '<p>' + msg + '</p>' + askNote +
-      '<div class="btns"><button class="btn" data-act="toFlags" id="btn-refer-back">選び直す</button>' + cont + '</div>' +
-      '</section>';
+      '<div class="btns"><button class="btn" data-act="toFlags" id="btn-refer-back">選び直す</button>' + cont + '</div></section>';
   }
 
-  function qHTML() {
-    var q = state.list[state.pos];
-    var sec = state.list.filter(function (x) { return x.set === q.set; });
-    var i = sec.indexOf(q) + 1, n = sec.length;
-    var cur = state.ans[q.id];
-    var body = '';
-    if (q.kind === 'scale') {
-      var cells = '';
-      for (var v = 0; v <= 10; v++) {
-        cells += '<label class="opt"><input type="radio" name="q" id="o-' + q.id + '-' + v + '" value="' + v + '"' + (cur !== undefined && +cur === v ? ' checked' : '') + '><span>' + v + '</span></label>';
-      }
-      body = '<div class="opts scale">' + cells + '</div><div class="ends"><span>' + q.lo + '</span><span>' + q.hi + '</span></div>';
-    } else {
-      body = '<div class="opts ' + q.kind + '">' + q.opts.map(function (lab, k) {
-        return '<label class="opt"><input type="radio" name="q" id="o-' + q.id + '-' + k + '" value="' + k + '"' + (cur !== undefined && +cur === k ? ' checked' : '') + '><span>' + lab + '</span></label>';
+  function radios(id, opts, cls) {
+    return '<div class="opts ' + cls + '">' + opts.map(function (lab, k) {
+      return '<label class="opt"><input type="radio" name="' + id + '" id="o-' + id + '-' + k + '" value="' + k + '"' + (has(id) && val(id) === k ? ' checked' : '') + '><span>' + lab + '</span></label>';
+    }).join('') + '</div>';
+  }
+  function rowHTML(q, pg) {
+    var rest = '';
+    if (pg.rest) {
+      rest = '<div class="rest"><span class="rest-k">この2週間していない:</span>' + ['a', 'n'].map(function (k) {
+        return '<label class="tog"><input type="checkbox" id="t-' + q.id + '-' + k + '" data-rest="' + q.id + '" value="' + k + '"' + (state.rest[q.id] === k ? ' checked' : '') + '><span>' + REST[k] + '</span></label>';
       }).join('') + '</div>';
-      if (q.legend) body += '<p class="legend">たまに=2週間で1〜2回ほど ／ よくある=週に数回ほど</p>';
     }
-    var answered = cur !== undefined;
-    var isLast = state.pos === state.list.length - 1;
-    var nextLabel = (q.id === 'M4') ? (answered ? '次へ' : '次へ') : (isLast ? '結果を見る' : '次へ');
-    return '' +
-      '<section class="card">' +
-      '<div class="qhead"><b>' + SEC[q.set] + '</b><span class="c">' + i + ' / ' + n + '</span></div>' +
+    return '<fieldset class="row"><legend>' + q.t + '</legend>' + radios(q.id, pg.opts, pg.opts.length === 3 ? 'seg three' : 'seg') + rest + '</fieldset>';
+  }
+  function needed() {
+    var pg = PAGES[state.page];
+    var ids = pg.last ? ['amount', 'night', 'bother'] : pg.list.map(function (q) { return q.id; });
+    return ids.filter(function (id) { return !has(id); }).length;
+  }
+  function nextLabel() {
+    var n = needed();
+    return n ? 'あと' + n + '問' : (state.page === PAGES.length - 1 ? '結果を見る' : '次へ');
+  }
+  function pageHTML() {
+    var pg = PAGES[state.page], n = PAGES.length, i = state.page + 1, body;
+    if (pg.last) {
+      var scale = [];
+      for (var v = 0; v <= 10; v++) scale.push(String(v));
+      body = '<fieldset class="row"><legend>漏れたときの量は、ふつうどのくらいですか?</legend>' + radios('amount', AMOUNT, 'stack') + '</fieldset>' +
+        '<fieldset class="row"><legend>夜、トイレのために起きる回数は?(1晩あたり)</legend>' + radios('night', NIGHT, 'seg') + '</fieldset>' +
+        '<fieldset class="row"><legend>尿もれやトイレのことで、どのくらい困っていますか?</legend>' + radios('bother', scale, 'scale') + '<div class="ends"><span>0 まったく困らない</span><span>10 とても困る</span></div></fieldset>';
+    } else {
+      body = pg.list.map(function (q) { return rowHTML(q, pg); }).join('');
+    }
+    return '<section class="card">' +
+      '<div class="qhead"><b>回答</b><span class="c">' + i + ' / ' + n + '</span></div>' +
       '<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + n + '" aria-valuenow="' + i + '"><i style="width:' + Math.round(i / n * 100) + '%"></i></div>' +
-      '<fieldset><legend tabindex="-1" id="qlegend">' + q.t + '</legend>' + body + '</fieldset>' +
-      '<div class="nav"><button class="btn ghost" data-act="back" id="btn-back">戻る</button><button class="btn" data-act="next" id="btn-next"' + (answered ? '' : ' disabled') + '>' + nextLabel + '</button></div>' +
-      '</section>';
+      '<h2 tabindex="-1">' + pg.title + '</h2>' +
+      (pg.help ? '<p class="soft">' + pg.help + '</p>' : '') +
+      (pg.opts === FREQ && pg.rest ? '<p class="legend">時々=その場面でときどき漏れる ／ よく=だいたい漏れる</p>' : '') +
+      body +
+      '<div class="nav"><button class="btn ghost" data-act="back" id="btn-back">戻る</button><button class="btn" data-act="next" id="btn-next"' + (needed() ? ' disabled' : '') + '>' + nextLabel() + '</button></div></section>';
   }
 
-  function lightHTML() {
-    var night = NIGHT[+state.ans.M3 || 0];
-    return '' +
-      '<section class="card">' +
-      '<h2 tabindex="-1">強い症状は、いまのところ少なめです</h2>' +
-      '<p>この2週間は、力が入る場面での尿もれや、強い尿意で困る場面は多くなかったようです。夜のトイレは1晩あたり' + night + '、困り度は' + (+state.ans.M4) + '/10でした。</p>' +
-      '<p class="soft">気になることがあれば、くわしいチェックもできます。予防のために、今の点数を知っておくこともできます。</p>' +
-      '<div class="btns"><button class="btn wide" data-act="forceAll" id="btn-force">くわしいチェックも受ける(14問)</button><button class="btn ghost wide" data-act="finishLight" id="btn-finish-light">ここで結果を見る</button></div>' +
-      '<div class="nav"><button class="btn ghost" data-act="backFromLight" id="btn-back-light">戻る</button></div>' +
-      '</section>';
+  /* ---------- judgement ---------- */
+  function judge() {
+    var scenes = P.concat(U), others = O.slice(1);
+    var p = P.some(function (q) { return leak(q.id); });
+    var u = U.some(function (q) { return leak(q.id); });
+    var o = others.some(function (q) { return leak(q.id); });
+    var unknown = scenes.concat(others).some(function (q) { return val(q.id) === 3; });
+    var avoided = scenes.some(function (q) { return state.rest[q.id] === 'a'; });
+    var urge = leak('g');
+    var key, title, text;
+    if (p && u) { key = 'mix'; title = '混合の傾向'; text = '力が入る場面と、急な尿意の場面の両方で、漏れがあるようです。'; }
+    else if (p) { key = 'p'; title = '腹圧性の傾向'; text = '力が入る場面で、漏れがあるようです。'; }
+    else if (u) { key = 'u'; title = '切迫性の傾向'; text = '急な尿意の場面で、漏れがあるようです。'; }
+    else if (o) { key = 'other'; title = 'そのほかの漏れがあります'; text = '漏れる様子を、相談のときに詳しく聞かせてください。'; }
+    else if (unknown || avoided) { key = 'hold'; title = 'まだ判断できません'; text = '分からない場面や、心配で避けている場面があります。漏れがないとは言い切れません。'; }
+    else { key = 'prev'; title = '予防の段階'; text = '回答した範囲では、漏れはありませんでした。'; }
+    var extra = [];
+    if ((p || u) && o) extra.push('そのほかの漏れもあります。');
+    if ((p || u || o) && (unknown || avoided)) extra.push('まだ確認できていない場面もあります。');
+    if (urge) extra.push('急な強い尿意があります。');
+    if (key === 'prev' && score(C) > 0) extra.push('「念のため」にしていることがあります。気になるときは相談できます。');
+    if (scenes.some(function (q) { return state.rest[q.id]; })) extra.push('しばらくしていない場面は、以前の様子の回答です。');
+    return { key: key, title: title, text: [text].concat(extra).join(''), p: p, u: u, o: o };
   }
 
-  function meterHTML(score, max, segs, band) {
-    var s = segs.map(function (g) { return '<i class="' + g.k + (band.k === g.k ? ' on' : '') + '" style="flex:' + g.w + '"></i>'; }).join('');
-    var t = segs.map(function (g) { return '<span style="flex:' + g.w + '">' + g.label + '</span>'; }).join('');
-    return '<div class="meter" role="img" aria-label="' + max + '点中' + score + '点(' + band.label + ')"><span class="pin" style="left:' + (score / max * 100) + '%"></span><div class="segs">' + s + '</div><div class="ticks">' + t + '</div></div>';
+  /* 結果に残す行:漏れ・不明・この2週間していない場面 */
+  function detail(list, opts) {
+    return list.filter(function (q) { return val(q.id) > 0 || state.rest[q.id]; }).map(function (q) {
+      var r = state.rest[q.id];
+      return { t: q.t, v: opts[val(q.id)] + (r ? ' / ' + REST[r] : '') };
+    });
+  }
+  function sections() {
+    var unk = function (list) { return list.filter(function (q) { return val(q.id) === 3; }).length; };
+    return [
+      { h: '力が入る場面', s: score(P), max: 16, unk: unk(P), rows: detail(P, FREQ), none: 'すべて「ない」' },
+      { h: '急な尿意の場面', s: score(U), max: 8, unk: unk(U), rows: detail(U, FREQ), none: 'すべて「ない」' },
+      { h: '尿意とそのほかの様子', rows: detail(O, FREQ), none: 'すべて「ない」' },
+      { h: '「念のため」にしていること', s: score(C), max: 12, rows: detail(C, CARE), none: 'すべて「ない」' }
+    ];
   }
 
-  function spots(ids) {
-    var hit = ids.filter(function (id) { return (+state.ans[id] || 0) >= 2; });
-    if (!hit.length) hit = ids.filter(function (id) { return (+state.ans[id] || 0) >= 1; });
-    return hit.map(function (id) { var q = QS.filter(function (x) { return x.id === id; })[0]; return '<span>' + q.short + '</span>'; }).join('');
-  }
-
-  function metricHTML(title, score, max, segs, band, bandText, spotIds, spotLabel) {
-    var sp = spots(spotIds);
-    return '' +
-      '<div class="metric">' +
-      '<div class="mhead"><h3>' + title + '</h3><span class="chip l' + lv(band) + '">' + band.label + '</span></div>' +
-      '<div class="score"><span class="num">' + score + '</span><span class="max">/ ' + max + '点</span></div>' +
-      meterHTML(score, max, segs, band) +
-      '<p class="mbody">' + bandText + '</p>' +
-      (sp ? '<p class="spots-k">' + spotLabel + '</p><div class="spots">' + sp + '</div>' : '') +
-      '</div>';
-  }
-
-  function summaryText(S, U) {
-    var d = fmtDate(new Date()), nx = fmtDate(plusDays(42));
-    var lines = ['【imaaru 尿もれセルフチェック】' + d];
-    if (S !== null) lines.push('腹圧性チェック:' + S + '/27点(' + bandS(S).label + ')');
-    if (U !== null) lines.push('切迫・頻尿チェック:' + U + '/18点(' + bandU(U).label + ')');
-    lines.push('夜のトイレ:1晩あたり' + NIGHT[+state.ans.M3 || 0] + ' / 困り度:' + (+state.ans.M4) + '/10');
-    lines.push('※診断ではなく目安です(試作版 v0.1)');
-    lines.push('次回は6週後(' + nx + 'ごろ)にもう一度。');
+  function summaryText() {
+    var j = judge();
+    var lines = ['【imaaru 尿もれセルフチェック】' + fmtDate(new Date()), '傾向(診断ではありません):' + j.title];
+    sections().forEach(function (x) {
+      lines.push('', '■' + x.h + (x.max ? ' ' + x.s + '/' + x.max + '点' : '') + (x.unk ? '(不明' + x.unk + '場面を除く)' : ''));
+      if (!x.rows.length) lines.push(x.none);
+      x.rows.forEach(function (r) { lines.push('・' + r.t + ':' + r.v); });
+    });
+    lines.push('', '漏れの量:' + AMOUNT[val('amount')], '夜のトイレ:1晩あたり' + NIGHT[val('night')], '困り度:' + val('bother') + '/10');
+    var f = chosen('urgent').concat(chosen('see'), chosen('ask'));
+    if (f.length) { lines.push('', '■受診・主治医の確認で選んだ項目'); f.forEach(function (x) { lines.push('・' + x.t); }); }
+    lines.push('', '※' + VER);
     return lines.join('\n');
   }
 
   function resultHTML() {
-    var hasS = state.sets.indexOf('S') >= 0, hasU = state.sets.indexOf('U') >= 0;
-    var S = hasS ? sum(S_IDS) : null, U = hasU ? sum(U_IDS) : null;
-    var sb = hasS ? bandS(S) : null, ub = hasU ? bandU(U) : null;
-    var tend = hasS && hasU ? ['混合の傾向', '力が入る場面と、急な尿意の両方に当てはまります'] :
-      hasS ? ['腹圧性の傾向', '力が入る場面で漏れやすいタイプです'] :
-      hasU ? ['切迫・頻尿の傾向', '急な尿意や、トイレの回数が気になるタイプです'] :
-      ['強い症状は少なめ', 'いまは、予防の段階といえます'];
-    var worst = Math.max(lv(sb), lv(ub));
-    var strong = (hasS && S >= 17) || (hasU && U >= 10);
-
+    var j = judge();
     var banners = '';
-    if (strong) banners += '<div class="note see"><b>先に、医療機関への相談をおすすめします</b><p>点数が「強め」の区分です。泌尿器科や女性外来で相談して、運動を始めてよいか確認してから、練習を始めると安心です。</p></div>';
-    if (chosen('see').length) banners += '<div class="note see"><b>受診が先の項目を選んでいます</b><p>この点数は、受診のかわりにはなりません。先に医療機関で相談してください。</p></div>';
+    if (chosen('see').length) banners += '<div class="note see"><b>受診が先の項目を選んでいます</b><p>この結果は、受診のかわりにはなりません。先に医療機関で相談してください。</p></div>';
     if (chosen('ask').length) banners += '<div class="note ask"><b>主治医への確認を</b><p>妊娠中、産後まもない、手術の直後、治療中の方は、運動を始める前に主治医に確認してください。</p></div>';
 
-    var metrics = '';
-    if (hasS) metrics += metricHTML('腹圧性チェック', S, 27, S_SEGS, sb, sb.body, S_IDS.slice(0, 6), '漏れやすい場面');
-    if (hasU) metrics += metricHTML('切迫・頻尿チェック', U, 18, U_SEGS, ub, ub.body, ['U1', 'U2', 'U3', 'U5', 'U6'], '気になる場面');
+    var blocks = sections().map(function (x) {
+      var head = '<div class="mhead"><h3>' + x.h + '</h3>' + (x.max ? '<span class="pts"><b>' + x.s + '</b> / ' + x.max + '点</span>' : '') + '</div>';
+      var rows = x.rows.length
+        ? '<ul class="ansl">' + x.rows.map(function (r) { return '<li><span>' + r.t + '</span><b>' + r.v + '</b></li>'; }).join('') + '</ul>'
+        : '<p class="soft">' + x.none + '</p>';
+      return '<div class="metric">' + head + (x.unk ? '<p class="spots-k">点数は、不明の' + x.unk + '場面を除いています</p>' : '') + rows + '</div>';
+    }).join('');
 
-    var small = '<div class="small-metrics"><div><b>' + NIGHT[+state.ans.M3 || 0] + '</b>夜のトイレ(1晩あたり)</div><div><b>' + (+state.ans.M4) + ' / 10</b>困り度</div></div>';
+    var small = '<div class="small-metrics"><div><b>' + NIGHT[val('night')] + '</b>夜のトイレ(1晩あたり)</div><div><b>' + val('bother') + ' / 10</b>困り度</div><div class="full"><b>' + AMOUNT[val('amount')] + '</b>漏れの量</div></div>';
 
-    var steps = [];
-    steps.push('3日間、トイレに行った回数、漏れた回数、飲んだ量をメモしてみましょう。点数と一緒に見ると、変化に気づきやすくなります。');
-    steps.push(fmtDate(plusDays(42)) + 'ごろ(6週後)に、もう一度このチェックをして、点数を比べましょう。');
-    if (worst >= 3) steps.push('先に泌尿器科や女性外来で相談して、運動を始めてよいか確認しましょう。');
-    else if (worst === 2) steps.push('骨盤底筋の練習は、収縮のやり方が合っているかを専門家に確認してもらうと、続けやすくなります。');
-    else if (worst === 1) steps.push('骨盤底筋の練習は、息を止めず、お腹に力を入れすぎずに行うのが基本です。');
-    else steps.push('いまの状態を保つために、便秘を避け、息を止めずに動くことを心がけましょう。');
-    if (hasU && (+state.ans.U6 || 0) >= 1) steps.push('トイレが心配で水分を控えている場合は、控えすぎないようにしましょう。');
-    if (hasU && (+state.ans.U3 || 0) >= 2) steps.push('「念のため」のトイレが習慣になっていないか、日誌で見てみましょう。');
+    var steps = ['3日間、トイレに行った回数、漏れた回数、飲んだ量をメモしてみましょう。'];
+    if (j.p) steps.push('骨盤底筋の練習は、収縮のやり方が合っているかを専門家に確認してもらうと、続けやすくなります。');
+    if (j.u) steps.push('トイレのタイミングや水分のとり方を、メモで見直してみましょう。');
+    if (j.key === 'hold' || P.concat(U).some(function (q) { return state.rest[q.id] === 'a' || val(q.id) === 3; })) steps.push('分からない場面や避けている場面は、相談のときに伝えてください。確かめるために無理に試す必要はありません。');
+    if (j.key === 'prev') steps.push('便秘を避け、息を止めずに動くことを心がけましょう。');
+    if (val('c3') >= 1) steps.push('水分は控えすぎないようにしましょう。水分量の指示を受けている方は、その指示に従ってください。');
+    if (val('c1') >= 1) steps.push('「念のため」のトイレがどのくらいあるか、メモで見てみましょう。');
+    steps.push(fmtDate(plusDays(42)) + 'ごろ(6週後)にもう一度チェックして、同じ場面どうしを比べましょう。');
 
     var links = '';
     if (LINKS.note) links += '<a class="btn" href="' + LINKS.note + '" target="_blank" rel="noopener">noteで続きを読む</a>';
     if (LINKS.instagram) links += '<a class="btn ghost" href="' + LINKS.instagram + '" target="_blank" rel="noopener">Instagramを見る</a>';
     if (LINKS.consult) links += '<a class="btn ghost" href="' + LINKS.consult + '" target="_blank" rel="noopener">相談・モニターについて</a>';
 
-    return '' +
-      banners +
-      '<article class="rcard" id="rcard">' +
-      '<div class="rtop"><b>imaaru セルフチェック</b><span>' + fmtDate(new Date()) + '</span></div>' +
-      '<div class="rbody">' +
-      '<div class="tend"><span class="k">あなたの傾向(診断ではありません)</span><span class="v">' + tend[0] + '</span><span class="soft">' + tend[1] + '</span></div>' +
-      metrics + small +
-      '</div>' +
-      '<div class="rfoot">試作版 v0.1 ／ 点数は、ご自身の前後比較と、次の一歩を選ぶための目安です。</div>' +
-      '</article>' +
-      '<section class="card"><h2 tabindex="-1" id="rh">次の一歩</h2><ul class="listed">' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ul>' +
-      '<p class="soft">このカードは、画面を保存(スクリーンショット)しておくと、6週後の自分と見比べられます。</p>' +
+    return banners +
+      '<article class="rcard" id="rcard"><div class="rtop"><b>imaaru セルフチェック</b><span>' + fmtDate(new Date()) + '</span></div><div class="rbody">' +
+      '<div class="tend"><span class="k">あなたの傾向(診断ではありません)</span><h2 class="v" tabindex="-1">' + j.title + '</h2><span class="soft">' + j.text + '</span></div>' +
+      blocks + small + '</div><div class="rfoot">' + VER + ' ／ 点数は、ご自身の前後比較のための目安です。</div></article>' +
+      '<section class="card"><h2 id="rh">次の一歩</h2><ul class="listed">' + steps.map(function (s) { return '<li>' + s + '</li>'; }).join('') + '</ul>' +
+      '<p class="soft">漏れや尿意で生活に支障があるときは、泌尿器科や女性外来でも相談できます。結果は、画面の保存(長い場合は数枚)か、下のボタンのコピーで残せます。</p>' +
       '<div class="btns"><button class="btn" data-act="copy" id="btn-copy">結果をコピー</button></div>' +
-      '<div id="copyarea" hidden><p class="soft" id="copymsg"></p><textarea class="copybox" id="copybox" readonly aria-label="結果の文章"></textarea></div>' +
-      '</section>' +
-      '<section class="cta"><h3>点数の変化を、一緒に見ながら続けたい方へ</h3><p>12週のサポートや、モニターのご案内は、imaaruのnote・Instagramでお知らせします。1人で続けるのが難しいときに、見直すきっかけにしてください。</p>' + (links ? '<div class="btns">' + links + '</div>' : '') + '</section>' +
+      '<div id="copyarea" hidden><p class="soft" id="copymsg"></p><textarea class="copybox" id="copybox" readonly aria-label="結果の文章"></textarea></div></section>' +
+      '<section class="cta"><h3>変化を、一緒に見ながら続けたい方へ</h3><p>12週のサポートや、モニターのご案内は、imaaruのnote・Instagramでお知らせします。1人で続けるのが難しいときに、見直すきっかけにしてください。</p>' + (links ? '<div class="btns">' + links + '</div>' : '') + '</section>' +
       '<div class="btns"><button class="btn ghost wide" data-act="restart" id="btn-restart">はじめからやり直す</button></div>' +
       '<p class="soft">このチェックは、医療機関での診断や治療のかわりにはなりません。症状が続く、強くなる、心配なときは、医療機関に相談してください。回答は、この画面の中だけで計算しています。</p>';
   }
 
   /* ---------- render ---------- */
-  function stepsFor() {
-    if (state.screen === 'intro') return -1;
-    if (state.screen === 'flags' || state.screen === 'refer') return 0;
-    if (state.screen === 'light') return 1;
-    if (state.screen === 'q') return state.list[state.pos].set === 'M' ? 1 : 2;
-    return 3;
-  }
   function renderSteps() {
-    var cur = stepsFor();
+    var s = state.screen;
+    var cur = s === 'intro' ? -1 : (s === 'flags' || s === 'refer') ? 0 : s === 'q' ? (state.page < 2 ? 1 : 2) : 3;
     if (cur < 0) { $steps.hidden = true; return; }
-    var names = ['受診の確認', 'ミニ版', 'くわしく', '結果'];
+    var names = ['受診の確認', '漏れる場面', 'ふだんの様子', '結果'];
     $steps.hidden = false;
     $steps.innerHTML = '<ol class="steps">' + names.map(function (n, i) {
       var c = i < cur ? 'done' : i === cur ? 'now' : '';
@@ -512,39 +497,31 @@ legend { padding: 0; font-family: var(--font-display); font-weight: 700; font-si
   }
   function render() {
     var s = state.screen;
-    $app.innerHTML = s === 'intro' ? introHTML() : s === 'flags' ? flagsHTML() : s === 'refer' ? referHTML() : s === 'q' ? qHTML() : s === 'light' ? lightHTML() : resultHTML();
+    $app.innerHTML = s === 'intro' ? introHTML() : s === 'flags' ? flagsHTML() : s === 'refer' ? referHTML() : s === 'q' ? pageHTML() : resultHTML();
     renderSteps();
     window.scrollTo(0, 0);
     var f = $app.querySelector('[tabindex="-1"]');
     if (f) { try { f.focus({ preventScroll: true }); } catch (e) {} }
   }
   function go(s) { state.screen = s; render(); }
-
-  /* ---------- actions ---------- */
-  function startMini() { buildList(false); state.pos = 0; state.sets = []; go('q'); }
-  function next() {
-    var q = state.list[state.pos];
-    if (state.ans[q.id] === undefined) return;
-    if (q.id === 'M4') {
-      state.sets = detailSets();
-      if (!state.sets.length) { go('light'); return; }
-      buildList(true); state.pos += 1; go('q'); return;
-    }
-    if (state.pos < state.list.length - 1) { state.pos += 1; go('q'); } else { go('result'); }
-  }
-  function back() {
-    if (state.pos > 0) { state.pos -= 1; go('q'); } else { go('flags'); }
-  }
+  function startQ() { state.page = 0; go('q'); }
 
   $app.addEventListener('change', function (e) {
     var t = e.target;
     if (t.matches('input[data-flag]')) { state.flags[t.getAttribute('data-flag')] = t.checked; return; }
-    if (t.matches('input[name="q"]')) {
-      var q = state.list[state.pos], p = state.pos;
-      state.ans[q.id] = +t.value;
+    if (t.matches('input[data-rest]')) {
+      var id = t.getAttribute('data-rest');
+      if (t.checked) {
+        state.rest[id] = t.value;
+        var other = document.getElementById('t-' + id + '-' + (t.value === 'a' ? 'n' : 'a'));
+        if (other) other.checked = false;
+      } else { delete state.rest[id]; }
+      return;
+    }
+    if (t.matches('input[type="radio"]')) {
+      state.ans[t.name] = +t.value;
       var nb = document.getElementById('btn-next');
-      if (nb) nb.disabled = false;
-      setTimeout(function () { if (state.screen === 'q' && state.pos === p) next(); }, reduce ? 0 : 240);
+      if (nb) { nb.disabled = needed() > 0; nb.textContent = nextLabel(); }
     }
   });
 
@@ -555,32 +532,30 @@ legend { padding: 0; font-family: var(--font-display); font-weight: 700; font-si
     if (a === 'start') go('flags');
     else if (a === 'toIntro') go('intro');
     else if (a === 'toFlags') go('flags');
-    else if (a === 'flagsNext') {
-      if (chosen('urgent').length || chosen('see').length) go('refer'); else startMini();
-    }
-    else if (a === 'skipRefer') startMini();
-    else if (a === 'next') next();
-    else if (a === 'back') back();
-    else if (a === 'backFromLight') { buildList(false); state.pos = 3; go('q'); }
-    else if (a === 'forceAll') { state.forceAll = true; state.sets = ['S', 'U']; buildList(true); state.pos = 4; go('q'); }
-    else if (a === 'finishLight') { state.sets = []; go('result'); }
+    else if (a === 'flagsNext') { if (chosen('urgent').length || chosen('see').length) go('refer'); else startQ(); }
+    else if (a === 'skipRefer') startQ();
+    else if (a === 'next') { if (needed()) return; if (state.page < PAGES.length - 1) { state.page += 1; go('q'); } else go('result'); }
+    else if (a === 'back') { if (state.page > 0) { state.page -= 1; go('q'); } else go('flags'); }
     else if (a === 'restart') { state = fresh(); go('intro'); }
     else if (a === 'copy') {
-      var hasS = state.sets.indexOf('S') >= 0, hasU = state.sets.indexOf('U') >= 0;
-      var text = summaryText(hasS ? sum(S_IDS) : null, hasU ? sum(U_IDS) : null);
       var area = document.getElementById('copyarea'), box = document.getElementById('copybox'), msg = document.getElementById('copymsg');
-      box.value = text;
+      box.value = summaryText();
       var done = function (ok) {
         area.hidden = false;
-        msg.textContent = ok ? 'コピーしました。メモやnoteに貼り付けて残せます。' : 'コピーできないときは、下の文章を選んでコピーしてください。';
+        msg.textContent = ok ? 'コピーしました。メモやメッセージに貼り付けて残せます。' : 'コピーできないときは、下の文章を選んでコピーしてください。';
         if (!ok) { box.focus(); box.select(); }
       };
-      try { navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); }); }
+      try { navigator.clipboard.writeText(box.value).then(function () { done(true); }, function () { done(false); }); }
       catch (err) { done(false); }
     }
   });
 
-  render();
+  var hot = window.claude && window.claude.hot;
+  if (hot && hot.snapshot) hot.snapshot(function () { return state; });
+  function start(data) { if (data && data.v === 2) state = data; render(); }
+  if (hot && hot.ready) hot.ready(start); else start(hot && hot.data);
 })();
 </script>
+
+</body>
 </html>
